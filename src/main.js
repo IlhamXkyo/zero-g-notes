@@ -10,7 +10,7 @@ app.commandLine.appendSwitch('enable-transparent-visuals');
 let mainWindow = null;
 
 const dataFilePath = path.join(app.getPath('userData'), 'notes-data.json');
-const tempFilePath = dataFilePath + '.tmp';
+const MAX_NOTES_PAYLOAD_BYTES = 2 * 1024 * 1024;
 
 async function loadNotesData() {
   try {
@@ -28,14 +28,25 @@ async function loadNotesData() {
 }
 
 async function saveNotesData(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return false;
+  }
+  const tempFilePath = `${dataFilePath}.${process.pid}.${Date.now()}.tmp`;
   try {
     const jsonString = JSON.stringify(data, null, 2);
-    // Atomic write pattern: write to temp file first, then rename
+    if (Buffer.byteLength(jsonString, 'utf-8') > MAX_NOTES_PAYLOAD_BYTES) {
+      return false;
+    }
     await fsPromises.writeFile(tempFilePath, jsonString, 'utf-8');
     await fsPromises.rename(tempFilePath, dataFilePath);
     return true;
   } catch (err) {
     console.error('Error saving notes data:', err);
+    try {
+      await fsPromises.unlink(tempFilePath);
+    } catch {
+      // Ignore cleanup errors
+    }
     return false;
   }
 }
@@ -65,8 +76,14 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false
     }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
   });
 
   // Windows level overlay
@@ -93,9 +110,11 @@ function createWindow() {
 
 // IPC Handlers
 ipcMain.on('set-ignore-mouse-events', (event, ignore, options) => {
+  if (typeof ignore !== 'boolean') return;
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isDestroyed()) {
-    win.setIgnoreMouseEvents(ignore, options || { forward: true });
+    const safeOpts = options && typeof options === 'object' ? { forward: Boolean(options.forward) } : { forward: true };
+    win.setIgnoreMouseEvents(ignore, safeOpts);
   }
 });
 
@@ -118,24 +137,14 @@ ipcMain.on('close-app', () => {
 app.whenReady().then(() => {
   createWindow();
 
-  // Register shortcut Ctrl+T to toggle theme
-  globalShortcut.register('CommandOrControl+T', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('toggle-theme-shortcut');
-    }
-  });
-
-  // Register shortcut Ctrl+G to toggle gravity
-  globalShortcut.register('CommandOrControl+G', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('toggle-gravity-shortcut');
-    }
-  });
-
-  // Register shortcut Ctrl+N to add new note
-  globalShortcut.register('CommandOrControl+N', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('add-note-shortcut');
+  // Only register an opt-in visibility chord, avoiding hijacking OS Ctrl+T/G/N.
+  const visibilityChord = process.env.TOGGLE_VISIBILITY_SHORTCUT || 'CommandOrControl+Alt+T';
+  globalShortcut.register(visibilityChord, () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isVisible()) {
+      mainWindow.hide();
+    } else {
+      mainWindow.show();
     }
   });
 

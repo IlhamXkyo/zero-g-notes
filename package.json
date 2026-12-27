@@ -20,7 +20,7 @@
     "overlay",
     "desktop"
   ],
-  "author": "Zero-G Notes Team",
+  "author": "IlhamXkyo",
   "license": "MIT",
   "dependencies": {
     "matter-js": "^0.20.0"
@@ -46,6 +46,7 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "node_modules/matter-js/build/matter.min.js",
       "package.json"
     ],
     "asar": true

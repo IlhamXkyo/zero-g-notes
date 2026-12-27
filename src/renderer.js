@@ -336,19 +336,29 @@
 
       const snippet = (note.text || '').trim().replace(/\n/g, ' ') || 'Empty note';
 
-      item.innerHTML = `
-        <div class="vault-item-info">
-          <span class="vault-item-title">${escapeHtml(note.title)}</span>
-          <span class="vault-item-snippet">${escapeHtml(snippet)}</span>
-        </div>
-        <button class="vault-item-delete" title="Delete note">🗑️</button>
-      `;
+      const info = document.createElement('div');
+      info.className = 'vault-item-info';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'vault-item-title';
+      titleSpan.textContent = note.title;
+      const snippetSpan = document.createElement('span');
+      snippetSpan.className = 'vault-item-snippet';
+      snippetSpan.textContent = snippet;
+      info.appendChild(titleSpan);
+      info.appendChild(snippetSpan);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'vault-item-delete';
+      delBtn.title = 'Delete note';
+      delBtn.textContent = 'Delete';
+
+      item.appendChild(info);
+      item.appendChild(delBtn);
 
       item.addEventListener('click', () => {
         highlightNote(note.id);
       });
 
-      const delBtn = item.querySelector('.vault-item-delete');
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         deleteNote(note.id);
@@ -429,24 +439,54 @@
     cardEl.style.width = `${noteW}px`;
     cardEl.style.minHeight = `${noteH}px`;
 
-    cardEl.innerHTML = `
-      <div class="note-header">
-        <div class="note-header-left">
-          <div class="note-dot" title="Change accent color"></div>
-          <input type="text" class="note-title-input" value="${escapeHtml(noteTitle)}" title="Click to rename note" spellcheck="false" />
-        </div>
-        <div class="note-actions">
-          <button class="note-action-btn del-btn" title="Delete Note">✕</button>
-        </div>
-      </div>
-      <div class="note-body">
-        <textarea class="note-textarea" placeholder="Type a thought...">${text}</textarea>
-      </div>
-      <div class="telemetry-badge">
-        <span class="telem-vel">V: 0.00</span>
-        <span class="telem-rot">θ: 0.0°</span>
-      </div>
-    `;
+    const headerEl = document.createElement('div');
+    headerEl.className = 'note-header';
+    const headerLeft = document.createElement('div');
+    headerLeft.className = 'note-header-left';
+    const dotEl = document.createElement('div');
+    dotEl.className = 'note-dot';
+    dotEl.title = 'Change accent color';
+    const titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.className = 'note-title-input';
+    titleInput.value = noteTitle;
+    titleInput.title = 'Click to rename note';
+    titleInput.spellcheck = false;
+    headerLeft.appendChild(dotEl);
+    headerLeft.appendChild(titleInput);
+
+    const actionsEl = document.createElement('div');
+    actionsEl.className = 'note-actions';
+    const delBtn = document.createElement('button');
+    delBtn.className = 'note-action-btn del-btn';
+    delBtn.title = 'Delete Note';
+    delBtn.textContent = '✕';
+    actionsEl.appendChild(delBtn);
+    headerEl.appendChild(headerLeft);
+    headerEl.appendChild(actionsEl);
+
+    const bodyElCard = document.createElement('div');
+    bodyElCard.className = 'note-body';
+    const textareaEl = document.createElement('textarea');
+    textareaEl.className = 'note-textarea';
+    textareaEl.placeholder = 'Type a thought...';
+    textareaEl.value = text;
+    bodyElCard.appendChild(textareaEl);
+
+    const telemEl = document.createElement('div');
+    telemEl.className = 'telemetry-badge';
+    const telemVel = document.createElement('span');
+    telemVel.className = 'telem-vel';
+    telemVel.textContent = 'V: 0.00';
+    const telemRot = document.createElement('span');
+    telemRot.className = 'telem-rot';
+    telemRot.textContent = 'θ: 0.0°';
+    telemEl.appendChild(telemVel);
+    telemEl.appendChild(telemRot);
+
+    cardEl.appendChild(headerEl);
+    cardEl.appendChild(bodyElCard);
+    cardEl.appendChild(telemEl);
 
     notesContainer.appendChild(cardEl);
 
@@ -469,13 +509,6 @@
     };
 
     notes.set(noteId, noteObj);
-
-    // --- Interactive Dragging & Tossing ---
-    const headerEl = cardEl.querySelector('.note-header');
-    const titleInput = cardEl.querySelector('.note-title-input');
-    const textareaEl = cardEl.querySelector('.note-textarea');
-    const dotEl = cardEl.querySelector('.note-dot');
-    const delBtn = cardEl.querySelector('.del-btn');
 
     // Eraser Tool click-to-delete interception on card
     cardEl.addEventListener('click', (e) => {
@@ -589,7 +622,7 @@
     textareaEl.addEventListener('focus', () => {
       if (eraserModeActive) return;
       noteObj.isEditing = true;
-      Body.setVelocity(body, { x: body.velocity.x * 0.1, y: body.velocity.y * 0.1 });
+      Body.setVelocity(body, { x: 0, y: 0 });
       Body.setAngularVelocity(body, 0);
     });
 
@@ -701,7 +734,7 @@
     }, 350);
   }
 
-  function saveState() {
+  async function saveState() {
     if (!window.electronAPI) return;
     const notesData = [];
     notes.forEach((n) => {
@@ -719,18 +752,24 @@
       });
     });
 
-    window.electronAPI.saveNotesData({
-      theme: currentTheme,
-      gravityEnabled,
-      noteOpacity,
-      noteScale: currentScale,
-      noteSequenceCounter,
-      notes: notesData
-    });
-
-    if (syncStatusIndicator && syncStatusText) {
-      syncStatusIndicator.classList.remove('saving');
-      syncStatusText.textContent = 'All changes saved';
+    try {
+      const ok = await window.electronAPI.saveNotesData({
+        theme: currentTheme,
+        gravityEnabled,
+        noteOpacity,
+        noteScale: currentScale,
+        noteSequenceCounter,
+        notes: notesData
+      });
+      if (syncStatusIndicator && syncStatusText) {
+        syncStatusIndicator.classList.remove('saving');
+        syncStatusText.textContent = ok ? 'All changes saved' : 'Save failed';
+      }
+    } catch {
+      if (syncStatusIndicator && syncStatusText) {
+        syncStatusIndicator.classList.remove('saving');
+        syncStatusText.textContent = 'Save failed';
+      }
     }
   }
 

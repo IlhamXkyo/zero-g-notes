@@ -897,3 +897,14 @@ body.eraser-mode-active .note-card:hover::after {
   pointer-events: none;
   z-index: 10001;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-btn,
+  .settings-drawer,
+  .note-card,
+  .sync-status.saving .sync-dot,
+  .note-card.highlight-pulse {
+    animation: none !important;
+    transition: none !important;
+  }
+}
